@@ -17,10 +17,11 @@ This section is the single source of truth for the active SHA and the rollback
 target. Runbooks and other production docs link here instead of copying SHAs;
 update only this section after a release.
 
-- Active Go API — `6dec3357ddf7d19c8bbb0196cca853328752b0b5` (PR #144). Owner-authorized manual API-only release on 2026-11-22. Exact-main CI 45052751799 passed all nine jobs. Official build-only run 45053311834 produced artifact 14766770157.
-- API rollback target — `3c5e8cbc9f2c984808a158f243949e49b2a73cd5`. The prior working image and the root-private backup of the release reference and Compose were verified before cutover and retained after postflight.
-- Active Frontend — `34654678857ceabf6d68f968eac2c586dcb88909` (Next.js 16.4.5). The API cutover kept its image, container and BUILD_ID. Signed cache revalidation returned HTTP 204; RU/KK brand selection, search, sorting, product, dashboard and SZPT passed in Chrome.
-- PostgreSQL 17.6 passed the restricted read-only role and collation gate. The live catalog and Voice passed the application smoke. The five-minute postflight recorded zero HTTP 5xx, zero readiness 503 and a healthy API with zero restarts or OOM kills.
+- Active Go API — `04df8ad2de449483c4748dee2865acbbb54876a2` (PR #148, Go 1.27.5). Owner-authorized manual API-only release on 2026-12-21. Exact-main CI 50814096715 passed. Official build-only run 50815485397 produced artifact 17443908187.
+- API rollback target — `6dec3357ddf7d19c8bbb0196cca853328752b0b5` (PR #144). The prior image and root-private backups of the release reference and Compose were kept.
+- Active Frontend — `34654678857ceabf6d68f968eac2c586dcb88909` (Next.js 16.4.5); the API cutover did not change it. Signed cache revalidation returned HTTP 204.
+- Application smoke passed on loopback and through the public edge, and the five-minute postflight saw no ERROR log and no HTTP 5xx. A browser pass and a real Siri request were not run for this release.
+- The first two cutover attempts that day did not stay in place. The first ran the hardening check before Docker reported `healthy`, failed it on the rollback too and left the tunnel stopped until the operator reopened it on the prior image. The second ran the public smoke before the edge routed to the restarted tunnel and rolled back automatically. A cutover must wait for both.
 - The 2026-11-17 combined release remains recorded in the [release evidence summary](../docs/production/reports/FRONTEND_VPS_DOCS_INFRA_RECONCILIATION_REPORT.md#manual-release-evidence). Its previous API was `e9e4543b130d212a95f4c60f3e1229b26db6388e` and previous Frontend was `a04bee643470753fd0874bc1b53d740a4593e618`. See the [Frontend deployment runbook](../docs/production/FRONTEND_VPS_DEPLOYMENT.md) for the independent lifecycle.
 - The operator used manual SSH. Automated rollout remained disabled. Future broker releases require a new exact-artifact approval under [Auto-deploy setup](../docs/production/AUTO_DEPLOY_SETUP.md).
 
@@ -28,7 +29,7 @@ History: the first Go release was `e6ef854` (2026-10-08, Part15 report); the sam
 `d6098f6` rollout was rolled back after a public Voice HTTP500. Later releases:
 `438ecdf`, `6a4b4c7`, `b4f4b88`, `49f6823`, `e50de25`, `1cbd535`, `a08ff71`, `e3fa08e` (SZPT
 endpoints, 2026-11-12), `98427c3` (SZPT group-rule hotfix, 2026-11-13), `c7ba31f` (SZPT weighted goods, 2026-11-14),
-`0a7bf2a` (SZPT group-rule hotfix 2, 2026-11-15), `e9e4543` (SZPT phase 3, 30 groups, 2026-11-16). HSTS stays deferred;
+`0a7bf2a` (SZPT group-rule hotfix 2, 2026-11-15), `e9e4543` (SZPT phase 3, 30 groups, 2026-11-16), `6dec335` (brand filter, 2026-11-22), `04df8ad` (Go 1.27.5, 2026-12-21). HSTS stays deferred;
 ingestion is the separate `ops/sync/` units, not part of an API release.
 
 Use curl or an explicitly identified operator User-Agent for edge probes. Generic

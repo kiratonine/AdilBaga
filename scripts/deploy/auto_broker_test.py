@@ -15,7 +15,7 @@ import subprocess
 import threading
 from http.server import BaseHTTPRequestHandler, HTTPServer
 from unittest.mock import patch
-from auto_broker import Blocked, Host, rollout, ready, http, validate_manifest, verify_image, replace_release, receive_archive, write_result, authorization, approved_archive
+from auto_broker import Blocked, Host, rollout, ready, http, validate_manifest, verify_image, replace_release, receive_archive, write_result, authorization, approved_archive, healthy, edge_ready
 
 SHA = 'a' * 40
 
@@ -490,9 +490,47 @@ class BrokerTests(unittest.TestCase):
             setattr(host, name, lambda name=name: calls.append(name))
         with patch('auto_broker.replace_release', lambda raw: calls.append(('restore',raw))), \
              patch('auto_broker.recreate', lambda: calls.append('recreate')), \
-             patch('auto_broker.ready', lambda: calls.append('ready')):
+             patch('auto_broker.ready', lambda: calls.append('ready')), \
+             patch('auto_broker.healthy', lambda: calls.append('healthy')):
             host.rollback()
-        self.assertEqual(calls, ['stop',('restore',host.old),'recreate','ready','unchanged','hardening','local','open','public'])
+        self.assertEqual(calls, ['stop',('restore',host.old),'recreate','ready','healthy','unchanged','hardening','local','open','public'])
+
+    def test_docker_health_is_awaited_before_hardening(self):
+        clock, states = [0.], iter(['starting', 'starting', 'healthy'])
+        def pause(value): clock[0] += value
+        with patch('auto_broker.inspect', lambda: {'State': {'Health': {'Status': next(states)}}}):
+            healthy(lambda: clock[0], pause)
+        self.assertEqual(clock[0], 1.)
+        with patch('auto_broker.inspect', lambda: {'State': {'Health': {'Status': 'starting'}}}):
+            with self.assertRaisesRegex(Blocked, 'docker_health_timeout'):
+                healthy(lambda: clock[0], pause)
+
+    def test_opening_waits_for_consecutive_edge_answers(self):
+        clock, calls = [0.], []
+        def pause(value): clock[0] += value
+        def request(url, **_):
+            calls.append(url)
+            if len(calls) in [1, 2, 5]: raise Blocked('http_status')
+            return {'status': 'ready'}, {'cf-ray': 'x'}
+        with patch('auto_broker.http', request):
+            edge_ready(lambda: clock[0], pause)
+        self.assertEqual(len(calls), 10)
+        self.assertEqual(set(calls), {'https://api.aktau.market/health/ready'})
+
+    def test_edge_wait_is_bounded_and_requires_edge_evidence(self):
+        clock = [0.]
+        def pause(value): clock[0] += value
+        with patch('auto_broker.http', lambda url, **_: ({'status': 'ready'}, {})):
+            with self.assertRaisesRegex(Blocked, 'edge_not_ready'):
+                edge_ready(lambda: clock[0], pause)
+        self.assertEqual(clock[0], 60.)
+
+    def test_open_starts_tunnel_before_waiting_for_edge(self):
+        calls = []
+        with patch('auto_broker.tunnel', lambda active: calls.append(active)), \
+             patch('auto_broker.edge_ready', lambda: calls.append('edge')):
+            Host().open()
+        self.assertEqual(calls, [True, 'edge'])
 
     def test_flock_exclusion_and_release(self):
         with tempfile.TemporaryDirectory() as d:

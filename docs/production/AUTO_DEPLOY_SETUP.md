@@ -7,6 +7,9 @@
 > `mode: build` but its deploy job never runs; releases are
 > run by the operator with a new exact-artifact root approval (or a documented manual
 > cutover, as for `1cbd535`). Active release and rollback target: `deploy/README.md`.
+> Since 2026-12-21 the repository `auto_broker.py` is newer than the installed copy: it
+> waits for Docker health and for the public edge. Installing it needs a separate
+> owner-approved upgrade.
 > Statements below about «not installed» and the e50de253→ffc0bc44 Prisma block record
 > the state before PR #104/#105.
 
