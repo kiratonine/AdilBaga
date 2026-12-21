@@ -79,7 +79,7 @@ go test -race -count=1 -tags=integration ./internal/postgres -run '^TestLocalObs
 
 ## Configuration and local run
 
-Go 1.27.4 and Docker are required. With the owner's WSL installation:
+Go 1.27.5 and Docker are required. With the owner's WSL installation:
 
 ```bash
 export PATH=/usr/local/go/bin:$PATH
@@ -243,7 +243,7 @@ From repository root:
 docker build -t adilbaga-part03-api:review backend-go
 ```
 
-Image: Go 1.27.4 Alpine build, CGO disabled/trimpath; minimal Alpine 3.24 runtime
+Image: Go 1.27.5 Alpine build, CGO disabled/trimpath; minimal Alpine 3.24 runtime
 with CA certificates, UID/GID 10001, no compiler/toolchain. Healthcheck probes live.
 
 First confirm the names below do not belong to pre-existing resources. Export
