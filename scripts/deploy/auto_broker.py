@@ -289,6 +289,29 @@ def ready(now=time.monotonic, pause=time.sleep, probe=None):
     raise Blocked('persistent_readiness')
 
 
+def healthy(now=time.monotonic, pause=time.sleep):
+    # /health/ready answers before Docker's first 5s healthcheck; hardening() needs its verdict.
+    end = now() + 30
+    while inspect()['State']['Health']['Status'] != 'healthy':
+        require(now() < end, 'docker_health_timeout')
+        pause(.5)
+
+
+def edge_ready(now=time.monotonic, pause=time.sleep):
+    # systemctl returns once cloudflared has started, while the edge may still answer 530.
+    end, good = now() + 60, 0
+    while good < 5:
+        try:
+            _, headers = http('https://api.aktau.market/health/ready', timeout=7)
+            require(headers.get('cf-ray'), 'edge_evidence')
+            good += 1
+        except Blocked:
+            good = 0
+        if good < 5:
+            require(now() < end, 'edge_not_ready')
+            pause(1)
+
+
 def validate_manifest(m):
     fields = {'sha', 'revision', 'os', 'arch', 'user', 'entrypoint', 'rootfs', 'binary', 'archive', 'size'}
     require(isinstance(m, dict) and set(m) in (fields, fields | {'provenance'}), 'manifest_fields')
@@ -568,6 +591,7 @@ class Host:
         replace_release(('API_IMAGE=adilbaga-api:' + sha + '\n').encode())
         recreate()
         ready()
+        healthy()
         self.unchanged()
         self.hardening()
 
@@ -577,6 +601,7 @@ class Host:
 
     def open(self):
         tunnel(True)
+        edge_ready()
 
     def public(self):
         from auto_smoke import Smoke
@@ -609,6 +634,7 @@ class Host:
         replace_release(self.old)
         recreate()
         ready()
+        healthy()
         self.unchanged()
         self.hardening()
         self.local()  # prior application must pass BEFORE reopening
