@@ -13,17 +13,35 @@ single-VPS transport is docker save → encrypted SSH → docker load. No VPS bu
 
 ## Current release
 
-This section is the single source of truth for the active SHA and the rollback
-target. Runbooks and other production docs link here instead of copying SHAs;
-update only this section after a release.
+The single source of truth for the active SHAs and the rollback targets is the
+message of the newest `release/*` Git tag. This file holds no copy of them, so a
+release needs no pull request.
 
-- Active Go API — `31656c322664ff8b782cc2088c59b6d891afc711` (PR #150, New Year basket). Owner-authorized manual release on 2026-12-23. Exact-main CI 51308783463 passed. Official build-only run 51309765616 produced artifact 17651478719. A read-only trial of the new dashboard query on the production database filled all 36 basket positions in 1.26 s.
-- API rollback target — `04df8ad2de449483c4748dee2865acbbb54876a2` (PR #148). The prior image and root-private backups of the release reference and Compose were kept.
-- Active Frontend — `31656c322664ff8b782cc2088c59b6d891afc711` (Next.js 16.4.5), released manually the same day after the API: a local `build-vps-image.mjs` image, archive SHA256 `12d61aca19d6805337e0bec222ca1098960ce84f59c856a9a8168b0824e6c12b`, BUILD_ID `GZ3uwFuaRJlIfPFkqh2fF`. Frontend rollback target — `34654678857ceabf6d68f968eac2c586dcb88909`; its image and a root-private backup of the Compose file were kept.
-- API: application smoke passed on loopback and through the public edge, the five-minute postflight saw no ERROR log and no HTTP 5xx, and the signed cache flush passed. Frontend: the catalog and dashboard pages returned 200 on loopback and publicly, and the basket was checked in `ru` (browser) and `kk` (served HTML). A real Siri request was not run.
-- A cutover must wait for both Docker health `healthy` and the public edge (lesson of the 2026-12-21 release).
+```bash
+git fetch origin --tags
+git tag -l "release/*" --sort=-creatordate
+git show <newest tag>
+```
+
+After every release or rollback, create an annotated tag on the deployed commit and
+push it: `release/YYYY-MM-DD-<short sha>` (`release/YYYY-MM-DD-rollback-<short sha>`
+for a rollback). Its message names the active API and Frontend SHAs, the rollback
+target of each, the CI and build run IDs, what was checked and what was not. Never
+move or delete a release tag: a correction is a new tag.
+
+```bash
+git tag -a release/YYYY-MM-DD-<short sha> <full sha> -F <message file>
+git push origin refs/tags/release/YYYY-MM-DD-<short sha>
+```
+
+A cutover must wait for both Docker health `healthy` and the public edge (lesson of
+the 2026-12-21 release). Automated rollout is disabled; a broker release requires a
+new exact-artifact approval under
+[Auto-deploy setup](../docs/production/AUTO_DEPLOY_SETUP.md).
+
+Releases before the tags:
+
 - The 2026-11-17 combined release remains recorded in the [release evidence summary](../docs/production/reports/FRONTEND_VPS_DOCS_INFRA_RECONCILIATION_REPORT.md#manual-release-evidence). Its previous API was `e9e4543b130d212a95f4c60f3e1229b26db6388e` and previous Frontend was `a04bee643470753fd0874bc1b53d740a4593e618`. See the [Frontend deployment runbook](../docs/production/FRONTEND_VPS_DEPLOYMENT.md) for the independent lifecycle.
-- The operator used manual SSH. Automated rollout remained disabled. Future broker releases require a new exact-artifact approval under [Auto-deploy setup](../docs/production/AUTO_DEPLOY_SETUP.md).
 
 History: the first Go release was `e6ef854` (2026-10-08, Part15 report); the same-day
 `d6098f6` rollout was rolled back after a public Voice HTTP500. Later releases:
@@ -115,10 +133,10 @@ must be monitored after launch; not every phrase/category works without Gemini.
 
 ## Rollback
 
-Roll back to the target named in «Current release»: same compose, previous SHA
+Roll back to the target named in the newest release tag (see «Current release»): same compose, previous SHA
 image, no DB rollback, migration, ingest or snapshot action. Do it outside the
 sync windows (01:00Z, 13:00Z, Sunday 22:00Z). Replace `<ROLLBACK_SHA>` with the
-full SHA from «Current release».
+full SHA from that tag.
 
 ```bash
 ssh my-vps 'sudo systemctl stop cloudflared'
@@ -131,7 +149,7 @@ ssh my-vps 'sudo systemctl start cloudflared'
 ```
 
 Run the local smoke (installed `auto_smoke.py`) before starting cloudflared, then
-update «Current release». Before every new release keep both the current and the
+push a rollback tag (see «Current release»). Before every new release keep both the current and the
 previous SHA images and check DB compatibility of the rollback target.
 
 ## Frontend cache flush
