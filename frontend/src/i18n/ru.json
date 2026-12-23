@@ -63,6 +63,22 @@
     "notFound": "Такой страницы нет",
     "toCatalog": "Перейти в каталог"
   },
+  "data": {
+    "category": {
+      "basket-chicken": "Курица тушкой, 2 кг",
+      "basket-potato": "Картофель, 2 кг",
+      "basket-beet": "Свёкла, 1 кг",
+      "basket-eggs": "Яйца, 20 шт",
+      "basket-cucumber": "Огурцы, 1 кг",
+      "basket-tomato": "Помидоры, 1 кг",
+      "basket-mandarin": "Мандарины, 2 кг",
+      "basket-apple": "Яблоки, 1 кг",
+      "basket-lemon": "Лимон, 0,5 кг",
+      "basket-smetana": "Сметана 200 г, 2 шт",
+      "basket-butter": "Сливочное масло 180 г",
+      "basket-baguette": "Багет, 2 шт"
+    }
+  },
   "attr": {
     "yes": "Да",
     "no": "Нет"
@@ -126,6 +142,8 @@
     "points_other": "{{count}} точки",
     "basket": "Демо-корзина",
     "basketHint": "Позиции, которые есть во всех сетях. Сумма самых дешёвых товаров сети в каждой позиции",
+    "basketNewYear": "Новогодняя корзина",
+    "basketNewYearHint": "Продукты к новогоднему столу. Самые дешёвые в каждой сети, в указанном количестве",
     "basketBest": "Выгоднее всего",
     "basketOver": "дороже на {{amount}}",
     "basketMissing": "Нет {{count}} из {{total}} позиций",

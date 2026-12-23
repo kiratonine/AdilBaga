@@ -6,6 +6,7 @@ import (
 	"context"
 	"encoding/json"
 	"errors"
+	"fmt"
 	"net/url"
 	"os"
 	"path/filepath"
@@ -317,26 +318,23 @@ func TestDeterministicCatalog(t *testing.T) {
 		if len(d.PriceSpreads) != 1 || d.PriceSpreads[0].ProductID != "p1" || d.PriceSpreads[0].DifferencePercent != 20 || len(d.Locations) != 2 {
 			t.Fatal("spreads/locations")
 		}
-		if len(d.Baskets) != 3 || d.Baskets[0].Total != 120 || d.Baskets[1].Total != 100 || d.Baskets[2].Total != 0 {
-			t.Fatal("store-specific basket prices")
+		if len(d.Baskets) != 2 || d.Baskets[0].StoreCode != "DINA" || d.Baskets[1].StoreCode != "DANA" || d.Baskets[0].Total != 0 || d.Baskets[1].Total != 0 {
+			t.Fatal("new year basket stores (FIX_PRICE has no basket)")
 		}
-		wantKeys := []string{"basket-milk", "basket-pasta", "basket-rice", "basket-yogurt", "basket-noodles"}
-		wantNames := []string{"Молоко 1 л", "Макароны 400 г", "Рис 800 г", "Йогурт Fruttis 115 г", "Лапша Доширак 120 г"}
+		wantKeys := []string{"basket-chicken", "basket-potato", "basket-beet", "basket-eggs", "basket-cucumber", "basket-tomato", "basket-mandarin", "basket-apple", "basket-lemon", "basket-smetana", "basket-butter", "basket-baguette"}
+		wantNames := []string{"Курица тушкой, 2 кг", "Картофель, 2 кг", "Свёкла, 1 кг", "Яйца, 20 шт", "Огурцы, 1 кг", "Помидоры, 1 кг", "Мандарины, 2 кг", "Яблоки, 1 кг", "Лимон, 0,5 кг", "Сметана 200 г, 2 шт", "Сливочное масло 180 г", "Багет, 2 шт"}
 		for _, b := range d.Baskets {
-			if len(b.Items) != 5 {
-				t.Fatal("demo basket slots")
+			if len(b.Items) != len(wantKeys) {
+				t.Fatal("new year basket slots")
 			}
 			for i, item := range b.Items {
 				if item.CategorySlug != wantKeys[i] || item.CategoryName != wantNames[i] {
-					t.Fatal("demo basket slot order/labels")
+					t.Fatal("new year basket slot order/labels")
 				}
 				if item.Price == nil && (item.ProductID != nil || item.Name != nil) {
 					t.Fatal("missing null semantics")
 				}
 			}
-		}
-		if p := d.Baskets[0].Items[0]; p.ProductID == nil || *p.ProductID != "p1" {
-			t.Fatal("case-insensitive cyrillic name match (Молоко Альфа)")
 		}
 	})
 	t.Run("hides a store without data in the current snapshot", func(t *testing.T) {
@@ -358,7 +356,7 @@ func TestDeterministicCatalog(t *testing.T) {
 				t.Fatal("store without offers in the snapshot must not get a basket")
 			}
 		}
-		if len(d.Baskets) != 3 || d.Summary.Stores != 3 || len(d.Locations) != 2 {
+		if len(d.Baskets) != 2 || d.Summary.Stores != 3 || len(d.Locations) != 2 {
 			t.Fatalf("hidden store leaked: %d baskets, %d stores, %d locations", len(d.Baskets), d.Summary.Stores, len(d.Locations))
 		}
 		if _, err = admin.Exec(ctx, `INSERT INTO raw_products (id,"storeId","sourceProductId","rawName","rawPrice","snapshotId") VALUES ('r-anvar','66abe18e-c352-4127-8426-af58b3b408b1','1','Fixture',55,'fixture-internal-v1');
@@ -369,34 +367,74 @@ INSERT INTO offers (id,"canonicalProductId","rawProductId","storeId",price,"inSt
 		if err != nil {
 			t.Fatal("dashboard failed")
 		}
-		if len(d.Baskets) != 4 || d.Baskets[3].StoreCode != "ANVAR" || d.Summary.Stores != 4 || len(d.Locations) != 5 {
+		if len(d.Baskets) != 3 || d.Baskets[2].StoreCode != "ANVAR" || d.Summary.Stores != 4 || len(d.Locations) != 5 {
 			t.Fatalf("anvar must appear once the snapshot has its offers: %d baskets, %d stores, %d locations", len(d.Baskets), d.Summary.Stores, len(d.Locations))
 		}
 	})
-	t.Run("demo basket slot filters", func(t *testing.T) {
+	t.Run("new year basket slot filters", func(t *testing.T) {
 		// Extra rows are committed (the read-only pool is another session) and removed again below.
-		ids := `'bk-bad','bk-pasta','bk-oats','bk-rice','bk-noodle','bk-doshirak','bk-doshirak90','bk-yogurt','bk-nemoloko'`
 		t.Cleanup(func() {
-			_, err := admin.Exec(context.Background(), `DELETE FROM offers WHERE "canonicalProductId" IN (`+ids+`); DELETE FROM canonical_products WHERE id IN (`+ids+`); DELETE FROM categories WHERE id IN ('groats','dairy')`)
+			_, err := admin.Exec(context.Background(), `DELETE FROM offers WHERE "canonicalProductId" LIKE 'ny-%'; DELETE FROM raw_products WHERE id LIKE 'ny-%';
+DELETE FROM canonical_products WHERE id LIKE 'ny-%'; DELETE FROM categories WHERE id IN ('meat','vegetables','eggs','dairy','bread')`)
 			if err != nil {
-				t.Error("demo basket fixture cleanup failed")
+				t.Error("new year basket fixture cleanup failed")
 			}
 		})
-		if _, err := admin.Exec(ctx, `INSERT INTO categories (id,slug,name,"filterSchema") VALUES ('groats','groats','Крупы',NULL),('dairy','dairy','Кисломолочные',NULL);
-INSERT INTO canonical_products (id,name,brand,"categoryId",attributes) VALUES
-('bk-bad','Молоко Битое','A','milk','{"volumeMl":"abc"}'),
-('bk-nemoloko','Напиток Nemoloko 1 л','A','milk','{"volumeMl":1000}'),
-('bk-pasta','Спагетти Pasta collection 400 г','A','groats','{"weightGrams":400}'),
-('bk-oats','Овсяные хлопья 400 г','A','groats','{"weightGrams":400}'),
-('bk-rice','Рис круглозерный 800 г','A','groats','{"weightGrams":800}'),
-('bk-noodle','Рисовая лапша 800 г','A','groats','{"weightGrams":800}'),
-('bk-doshirak','Лапша Доширак 120 г','A','groats','{"weightGrams":120}'),
-('bk-doshirak90','Лапша Доширак 90 г','A','groats','{"weightGrams":90}'),
-('bk-yogurt','Йогурт FRUTTIS 115 г','A','dairy','{"weightGrams":115}');
-INSERT INTO offers (id,"canonicalProductId","rawProductId","storeId",price,"inStock","snapshotAt","snapshotId")
-SELECT 'o-'||id,id,'r1','dina',CASE id WHEN 'bk-pasta' THEN 185 WHEN 'bk-rice' THEN 636 WHEN 'bk-yogurt' THEN 231 WHEN 'bk-doshirak' THEN 341 ELSE 1 END,true,'2026-10-01 10:00:00','fixture-internal-v1'
-FROM canonical_products WHERE id LIKE 'bk-%'`); err != nil {
-			t.Fatal("demo basket fixture insert failed")
+		if _, err := admin.Exec(ctx, `INSERT INTO categories (id,slug,name) VALUES ('meat','meat','Мясо'),('vegetables','vegetables','Овощи'),('eggs','eggs','Яйца'),('dairy','dairy','Молочное'),('bread','bread','Хлеб')`); err != nil {
+			t.Fatal("new year basket category insert failed")
+		}
+		// basis > 0 is a DINA price for that many grams of weighed goods; 0 is a price per piece or pack.
+		for _, f := range []struct {
+			id, name, category, attributes string
+			price, basis                   int
+		}{
+			{"ny-chicken", "Куры Тест", "meat", `{}`, 1401, 1000},
+			{"ny-grill", "Куры-гриль", "meat", `{}`, 100, 1000},
+			{"ny-wing", "Куры крыло", "meat", `{}`, 10, 1000},
+			{"ny-breast", "Курица грудка", "meat", `{}`, 10, 1000},
+			{"ny-thigh", "Курица бедро", "meat", `{}`, 10, 1000},
+			{"ny-rabbit", "Тушка кролика", "meat", `{}`, 10, 1000},
+			{"ny-salted-tomato", "Помидоры соленые", "vegetables", `{}`, 10, 1000},
+			{"ny-salted-cucumber", "Огурцы малосольные", "vegetables", `{}`, 10, 1000},
+			{"ny-soaked-apple", "Яблоки моченые", "vegetables", `{}`, 10, 1000},
+			{"ny-pickled-beet", "Свекла маринованная", "vegetables", `{}`, 10, 1000},
+			{"ny-potato", "Картофель", "vegetables", `{}`, 300, 1000},
+			{"ny-potato-piece", "Картофель мытый", "vegetables", `{}`, 10, 0},
+			{"ny-beet", "Свёкла", "vegetables", `{}`, 330, 1000},
+			{"ny-eggs10", "Яйцо С1/10", "eggs", `{}`, 689, 0},
+			{"ny-eggs6", "Яйцо С1/6", "eggs", `{}`, 100, 0},
+			{"ny-egg1", "Яйцо куриное С1", "eggs", `{"packageCount":1}`, 73, 0},
+			{"ny-eggs30", "Яйцо С1", "eggs", `{"packageCount":30}`, 100, 0},
+			{"ny-cucumber", "Овощи Огурцы тепличные вес", "vegetables", `{}`, 900, 1000},
+			{"ny-tomato", "Помидоры розовые", "vegetables", `{}`, 825, 1000},
+			{"ny-cherry", "Помидор черри", "vegetables", `{}`, 10, 1000},
+			{"ny-mandarin", "Мандарин Тест", "vegetables", `{}`, 999, 1000},
+			{"ny-apple", "Яблоки", "vegetables", `{}`, 440, 500},
+			{"ny-lemon", "Лимон", "vegetables", `{}`, 1151, 1000},
+			{"ny-lemongrass", "Лимонграсс", "vegetables", `{}`, 10, 1000},
+			{"ny-smetana", "Сметана Тест", "dairy", `{"weightGrams":200}`, 381, 0},
+			{"ny-butter", "Масло сливочное", "dairy", `{"weightGrams":180,"fatPercent":72.5}`, 944, 0},
+			{"ny-spread", "Масло-спред", "dairy", `{"weightGrams":180,"fatPercent":60}`, 100, 0},
+			{"ny-bad", "Сметана Битая", "dairy", `{"weightGrams":"abc"}`, 1, 0},
+			{"ny-baguette", "Багет французский", "bread", `{}`, 145, 0},
+			{"ny-garlic", "Багет чесночный", "bread", `{}`, 10, 0},
+		} {
+			payload := `{}`
+			if f.basis > 0 {
+				payload = fmt.Sprintf(`{"price_type":"weight","pricePerUnitMultiplier":%d}`, f.basis)
+			}
+			for _, q := range []struct {
+				sql  string
+				args []any
+			}{
+				{`INSERT INTO canonical_products (id,name,brand,"categoryId",attributes) VALUES ($1,$2,'A',$3,$4::jsonb)`, []any{f.id, f.name, f.category, f.attributes}},
+				{`INSERT INTO raw_products (id,"storeId","sourceProductId","rawName","rawPrice","rawPayload","snapshotId") VALUES ($1,'dina',$1,$2,$3,$4::jsonb,'fixture-internal-v1')`, []any{f.id, f.name, f.price, payload}},
+				{`INSERT INTO offers (id,"canonicalProductId","rawProductId","storeId",price,"inStock","snapshotAt","snapshotId") VALUES ($1,$1,$1,'dina',$2,true,'2026-10-01 10:00:00','fixture-internal-v1')`, []any{f.id, f.price}},
+			} {
+				if _, err := admin.Exec(ctx, q.sql, q.args...); err != nil {
+					t.Fatalf("new year basket fixture %s insert failed: %v", f.id, err)
+				}
+			}
 		}
 		d, err := repo.GetDashboard(ctx)
 		if err != nil {
@@ -410,7 +448,8 @@ FROM canonical_products WHERE id LIKE 'bk-%'`); err != nil {
 				got = append(got, *item.ProductID)
 			}
 		}
-		if want := []string{"p1", "bk-pasta", "bk-rice", "bk-yogurt", "bk-doshirak"}; !reflect.DeepEqual(got, want) || d.Baskets[0].Total != 120+185+636+231+341 {
+		want := []string{"ny-chicken", "ny-potato", "ny-beet", "ny-eggs10", "ny-cucumber", "ny-tomato", "ny-mandarin", "ny-apple", "ny-lemon", "ny-smetana", "ny-butter", "ny-baguette"}
+		if !reflect.DeepEqual(got, want) || d.Baskets[0].Total != 12285 {
 			t.Fatalf("dina slots %v total %d", got, d.Baskets[0].Total)
 		}
 	})

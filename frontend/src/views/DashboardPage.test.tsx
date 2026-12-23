@@ -14,6 +14,15 @@ vi.mock('../components/dashboard/StoreMap', () => ({
   ),
 }))
 
+// Новогоднюю корзину сайт узнаёт по позиции basket-chicken
+const newYear = {
+  ...dashboardMock,
+  baskets: dashboardMock.baskets.slice(0, 3).map((b) => ({
+    ...b,
+    items: b.items.map((i, n) => (n === 0 ? { ...i, categorySlug: 'basket-chicken', categoryName: 'Курица тушкой, 2 кг' } : i)),
+  })),
+}
+
 describe('DashboardPage', () => {
   afterEach(() => vi.restoreAllMocks())
 
@@ -94,6 +103,23 @@ describe('DashboardPage', () => {
     expect(within(baskets[2]).getByTestId('basket-total')).toHaveClass('text-muted')
     expect(within(baskets[0]).getByTestId('basket-total')).not.toHaveClass('text-muted')
     expect(screen.getByRole('heading', { name: 'Демо-корзина' })).toBeInTheDocument()
+  })
+
+  it('titles the seasonal basket by its slots', async () => {
+    vi.spyOn(catalogApi, 'getDashboard').mockResolvedValue(newYear as never)
+    renderPage(<DashboardPage />, '/ru/dashboard')
+    expect(await screen.findByRole('heading', { name: 'Новогодняя корзина' })).toBeInTheDocument()
+    expect(screen.getByText('Продукты к новогоднему столу. Самые дешёвые в каждой сети, в указанном количестве')).toBeInTheDocument()
+    expect(screen.queryByRole('heading', { name: 'Демо-корзина' })).not.toBeInTheDocument()
+    // Три сети — три колонки, без пустой четвёртой
+    expect(screen.getAllByTestId('basket')[0].parentElement).toHaveClass('xl:grid-cols-3')
+  })
+
+  it('translates the seasonal basket to Kazakh', async () => {
+    vi.spyOn(catalogApi, 'getDashboard').mockResolvedValue(newYear as never)
+    renderPage(<DashboardPage />, '/kk/dashboard')
+    expect(await screen.findByRole('heading', { name: 'Жаңа жылдық себет' })).toBeInTheDocument()
+    expect(screen.getAllByText('Тұтас тауық, 2 кг')).toHaveLength(3)
   })
 
   it('opens the basket contents with links to products', async () => {
