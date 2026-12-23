@@ -31,14 +31,14 @@ const dashboardSQL = `WITH current_snapshot AS (
  floor(((max_price-min_price)::float8/min_price)*10000+0.5)/100 difference
  FROM aggregates WHERE chains>=2
 ), slots(ord,slug,name,category,qty,unit,include,exclude,weight_lo,weight_hi,fat_lo) AS (
- VALUES (1,'basket-chicken','Курица тушкой, 2 кг','meat',2::numeric,'kg','^(куры|курица|тушка|мясо кур: тушка|мяс/пр тушка)','гриль|бульон|[0-9] ?кг|табака|филе|суп|рагу|копч|запеч|марин|утк|утин|индей|перепел',NULL::numeric,NULL::numeric,NULL::numeric),
+ VALUES (1,'basket-chicken','Курица тушкой, 2 кг','meat',2::numeric,'kg','^(куры|курица|тушка|мясо кур: тушка|мяс/пр тушка)','гриль|бульон|[0-9] ?кг|табака|филе|суп|рагу|копч|запеч|марин|утк|утин|индей|перепел|кролик|гус|крыл|бедр|голен|окороч|окорок|грудк|грудин|печень|печен|желуд|сердеч|фарш|набор|четверт|половин|спинк|лапк|каркас',NULL::numeric,NULL::numeric,NULL::numeric),
  (2,'basket-potato','Картофель, 2 кг','vegetables',2,'kg','^картофель','пюре|батат|мини',NULL,NULL,NULL),
- (3,'basket-beet','Свёкла, 1 кг','vegetables',1,'kg','^св[её]кла','нарез|вар[её]н|корей',NULL,NULL,NULL),
+ (3,'basket-beet','Свёкла, 1 кг','vegetables',1,'kg','^св[её]кла','нарез|вар[её]н|корей|марин|квашен',NULL,NULL,NULL),
  (4,'basket-eggs','Яйца, 20 шт','eggs',20,'egg','^яйц','перепел',NULL,NULL,NULL),
- (5,'basket-cucumber','Огурцы, 1 кг','vegetables',1,'kg','^(овощи )?огур(ец|цы)','сол[её]н|марин',NULL,NULL,NULL),
- (6,'basket-tomato','Помидоры, 1 кг','vegetables',1,'kg','^(овощи )?помидор','черри|вялен|марин',NULL,NULL,NULL),
+ (5,'basket-cucumber','Огурцы, 1 кг','vegetables',1,'kg','^(овощи )?огур(ец|цы)','сол[её]н|марин|малосол|квашен|бочков|корей',NULL,NULL,NULL),
+ (6,'basket-tomato','Помидоры, 1 кг','vegetables',1,'kg','^(овощи )?помидор','черри|вялен|марин|сол[её]н|малосол|квашен|бочков|корей',NULL,NULL,NULL),
  (7,'basket-mandarin','Мандарины, 2 кг','vegetables',2,'kg','^мандарин','вялен|сушен',NULL,NULL,NULL),
- (8,'basket-apple','Яблоки, 1 кг','vegetables',1,'kg','^яблок','вялен|сушен',NULL,NULL,NULL),
+ (8,'basket-apple','Яблоки, 1 кг','vegetables',1,'kg','^яблок','вялен|сушен|мочен',NULL,NULL,NULL),
  (9,'basket-lemon','Лимон, 0,5 кг','vegetables',0.5,'kg','^лимоны?($| )','вялен|сушен',NULL,NULL,NULL),
  (10,'basket-smetana','Сметана 200 г, 2 шт','dairy',2,'pack','^сметана','продукт',180,200,NULL),
  (11,'basket-butter','Сливочное масло 180 г','dairy',1,'pack','масло','спред|растит',180,180,72.5),
