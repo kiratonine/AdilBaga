@@ -80,12 +80,19 @@ latitude/longitude. No speculative id/category/image/store-name fields.
 
 Required baskets: storeCode/storeName/total/items. Item:
 categorySlug/categoryName/productId/name/price. Missing means productId/name/price
-all null, not 0. Total sums found prices only. Backend selects the cheapest offer
-of the concrete chain. Current fixed configuration has five slots (slot 5 since 2026-11-01):
-`basket-milk` (milk 1 l), `basket-pasta` (pasta 400 g), `basket-rice` (rice 800 g),
-`basket-yogurt` (Fruttis 115 g), `basket-noodles` (Доширак 120 g). Each slot matches
-an exact size attribute and a name pattern inside one category, with no category
-fallback (`backend-go/internal/postgres/dashboard.go`); not a user cart/checkout. Slot slugs
+all null, not 0. `price` is the price of the whole position (unit price times the
+slot quantity, rounded to tenge, half up); total sums found positions only. Backend
+selects the cheapest position of the concrete chain. The current basket is seasonal
+(New Year) and has baskets for ANVAR, DINA and DANA only; FIX_PRICE has none, while
+summary, price spreads and locations still cover every chain. Twelve slots, in order:
+`basket-chicken` (whole chicken, 2 kg), `basket-potato` (2 kg), `basket-beet` (1 kg),
+`basket-eggs` (20 pcs), `basket-cucumber` (1 kg), `basket-tomato` (1 kg),
+`basket-mandarin` (2 kg), `basket-apple` (1 kg), `basket-lemon` (0.5 kg),
+`basket-smetana` (180–200 g, 2 packs), `basket-butter` (180 g, fat from 72.5%),
+`basket-baguette` (2 pcs). Weighed goods are used only for the kilogram slots, at the
+price per kilogram; eggs only from packs of 1 or 10. Each slot matches name patterns
+inside one category, with no category fallback
+(`backend-go/internal/postgres/dashboard.go`); not a user cart/checkout. Slot slugs
 remain strings, not a closed schema enum that would bar reviewed future configs.
 
 ## SZPT (socially significant food)

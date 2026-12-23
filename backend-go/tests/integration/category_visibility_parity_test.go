@@ -105,12 +105,12 @@ COMMIT;`)
 			}
 		}
 		get(origin, "/api/dashboard", &dashboard)
-		if len(dashboard.Baskets) != 3 {
+		if len(dashboard.Baskets) != 2 {
 			t.Fatal("fixture store baskets differ")
 		}
 		for _, basket := range dashboard.Baskets {
-			if len(basket.Items) != 5 || basket.Items[0].CategorySlug != "basket-milk" || basket.Items[4].CategoryName != "Лапша Доширак 120 г" {
-				t.Fatal("demo basket slug/label parity")
+			if len(basket.Items) != 12 || basket.Items[0].CategorySlug != "basket-chicken" || basket.Items[11].CategoryName != "Багет, 2 шт" {
+				t.Fatal("new year basket slug/label parity")
 			}
 		}
 	}
@@ -118,5 +118,5 @@ COMMIT;`)
 	if admin.QueryRow(ctx, `SELECT EXISTS(SELECT 1 FROM categories WHERE id='scrum7-other' AND slug='other')`).Scan(&retained) != nil || !retained {
 		t.Fatal("legacy empty category was deleted instead of filtered")
 	}
-	t.Log("LOCAL Go/reference PASS: current usable visible; old-only/out-of-stock/zero/negative/unpublished/empty-other hidden; slug ASC; demo basket labels")
+	t.Log("LOCAL Go/reference PASS: current usable visible; old-only/out-of-stock/zero/negative/unpublished/empty-other hidden; slug ASC; new year basket labels")
 }

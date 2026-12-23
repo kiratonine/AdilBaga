@@ -29,16 +29,16 @@ func TestLocalDashboardPlan(t *testing.T) {
 	}
 	t.Logf("dashboard aggregate: one SQL roundtrip, plan bytes=%d", len(plan))
 	result, err := NewRepository(pool).GetDashboard(t.Context())
-	if err != nil || len(result.Baskets) != 3 {
+	if err != nil || len(result.Baskets) != 2 {
 		t.Fatal("dashboard clone query failed")
 	}
 	if result.Summary.CanonicalProducts != 849 || len(result.Locations) != 15 {
 		t.Fatal("explicit current restored clone population differs")
 	}
-	wantKeys := []string{"basket-milk", "basket-pasta", "basket-rice", "basket-yogurt", "basket-noodles"}
+	wantKeys := []string{"basket-chicken", "basket-potato", "basket-beet", "basket-eggs", "basket-cucumber", "basket-tomato", "basket-mandarin", "basket-apple", "basket-lemon", "basket-smetana", "basket-butter", "basket-baguette"}
 	for _, b := range result.Baskets {
-		if len(b.Items) != 5 {
-			t.Fatal("demo basket slots")
+		if len(b.Items) != len(wantKeys) {
+			t.Fatal("new year basket slots")
 		}
 		total := 0
 		for i, item := range b.Items {
