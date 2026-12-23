@@ -2,7 +2,7 @@
 
 Production traffic goes from Cloudflare at [aktau.market](https://aktau.market) through the dedicated Frontend Tunnel (systemd unit `cloudflared-frontend.service`) to Next.js standalone Docker on `127.0.0.1:3000`. Browser and SSR API calls use [api.aktau.market](https://api.aktau.market), the separate API Tunnel (`cloudflared.service`), and Go Docker on `127.0.0.1:8080`. Go reads PostgreSQL using the restricted runtime role. Production request handlers do not scrape stores. On 2026-11-18, an HTTPS GET to `www.aktau.market/` returned 308 to `https://aktau.market/`. Vercel is a historical origin and a potential manual fallback only after verification.
 
-The [Current release section](../../deploy/README.md#current-release) records the active and prior images for both services. A docs merge advances main without changing runtime image revisions.
+The [Current release section](../../deploy/README.md#current-release) says how to read the active and prior images of both services from the release tags. A docs merge advances main without changing runtime image revisions.
 
 ## Build and stage
 
