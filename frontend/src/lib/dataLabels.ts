@@ -2,7 +2,8 @@ import type { TFunction } from 'i18next'
 import type { CategoryRefDto, FilterDto, SzptGroupDto } from '../api/types'
 
 // Бэк отдаёт названия категорий и подписи фильтров только по-русски (nameKk нет). Перевод — в словаре
-// по слагу/ключу (`data.category.*`, `data.filter.*`, есть только в kk.json); нет перевода — текст бэка как есть.
+// по слагу/ключу (`data.category.*`, `data.filter.*` в kk.json; в ru.json — только позиции новогодней корзины);
+// нет перевода — текст бэка как есть.
 // Новая категория или фильтр на бэке не ломают UI, просто останутся по-русски, пока не добавим строку
 
 export function categoryName(t: TFunction, category: CategoryRefDto): string {

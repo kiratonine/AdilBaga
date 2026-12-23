@@ -12,16 +12,20 @@ import { useHref } from '../../lib/useLang'
 export function Baskets({ baskets }: { baskets: BasketSummary[] }) {
   const { t } = useTranslation()
   const href = useHref()
+  // Набор задаёт бэк: по позиции узнаём новогодний, поэтому порядок выкладки сайта и API не важен
+  const newYear = baskets.some((basket) => basket.items.some((item) => item.categorySlug === 'basket-chicken'))
 
   return (
     <section aria-labelledby="baskets-title" className="mt-8 md:mt-12">
       <h2 id="baskets-title" className="text-h2">
-        {t('dashboard.basket')}
+        {t(newYear ? 'dashboard.basketNewYear' : 'dashboard.basket')}
       </h2>
-      <p className="mt-1 text-sm text-muted">{t('dashboard.basketHint')}</p>
+      <p className="mt-1 text-sm text-muted">{t(newYear ? 'dashboard.basketNewYearHint' : 'dashboard.basketHint')}</p>
 
       {/* items-start: раскрытый состав растягивает только свою карточку, а не весь ряд */}
-      <ul className="mt-4 grid grid-cols-1 items-start gap-3 md:grid-cols-2 md:gap-4 xl:grid-cols-4">
+      <ul
+        className={`mt-4 grid grid-cols-1 items-start gap-3 md:grid-cols-2 md:gap-4 ${baskets.length === 3 ? 'xl:grid-cols-3' : 'xl:grid-cols-4'}`}
+      >
         {baskets.map((basket) => (
           <li
             key={basket.storeCode}
