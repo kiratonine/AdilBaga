@@ -9,6 +9,7 @@ const targets = Object.freeze([
   ['categories', '/api/categories', 1048576], ['products', '/api/products?limit=1', 1048576],
   ['dashboard', '/api/dashboard', 1048576],
 ].map(Object.freeze));
+export const targetPaths = Object.freeze(Object.fromEntries(targets.map(([id, path]) => [id, path])));
 const object = v => v !== null && typeof v === 'object' && !Array.isArray(v);
 const strings = (v, keys) => object(v) && keys.every(k => typeof v[k] === 'string');
 const finite = v => typeof v === 'number' && Number.isFinite(v);

@@ -10,7 +10,7 @@ import { spawn, spawnSync } from 'node:child_process';
 import { once } from 'node:events';
 import { createVerifier } from './verify-go-production.mjs';
 import { openState } from './monitor-state.mjs';
-import { runMonitor, createNotifier, main, trimQueue } from './monitor-go-production.mjs';
+import { runMonitor, createNotifier, main, trimQueue, probeLocal } from './monitor-go-production.mjs';
 
 const healthy = () => ({ outcome: 'PASS', requests: 5, records: ['live','ready','categories','products','dashboard'].map(endpoint => ({ endpoint, outcome: 'PASS', schemaClass: 'valid', statusClass: '2xx' })) });
 const bad = () => ({ outcome: 'BLOCKED', reason: 'PRIVATE_SENTINEL', records: [] });
@@ -170,7 +170,7 @@ test('actual CLI exit codes and stderr are bounded with synthetic missing config
 test('main maps outcomes to exit codes: INCIDENT/DEGRADED 1, RECOVERED/OK 0', async t => {
   const f = fixture(t); let time = 100000;
   const env = { AKTAU_MONITOR_STATE_DIR: f.dir, AKTAU_MONITOR_RECEIVER_URL: 'https://alerts.example.invalid/', AKTAU_MONITOR_RECEIVER_TOKEN: 'synthetic-token-123456' };
-  const step = async check => { const out = []; const code = await main(['--run'], env, x => out.push(x), { check, now: () => (time += 60000) }); return [JSON.parse(out[0]).outcome, code]; };
+  const step = async check => { const out = []; const code = await main(['--run'], env, x => out.push(x), { check, local: async () => 'network', now: () => (time += 60000) }); return [JSON.parse(out[0]).outcome, code]; };
   const hit = mock.method(https, 'request', (_u, _o, cb) => { const r = new EventEmitter(); r.destroy = () => {}; r.end = () => queueMicrotask(() => { const res = new EventEmitter(); res.statusCode = 204; res.destroy = () => {}; cb(res); }); return r; });
   try {
     assert.deepEqual(await step(healthy), ['OK', 0]);
@@ -268,4 +268,49 @@ test('failure detail never echoes unknown values from the probe', async t => {
     { endpoint: 'none', reason: 'incomplete', statusClass: 'none', latencyMs: null });
   assert.deepEqual((await f.run(() => ({ outcome: 'BLOCKED', reason: 'global_deadline', records: [] }))).failure,
     { endpoint: 'none', reason: 'global_deadline', statusClass: 'none', latencyMs: null });
+});
+
+test('local verdict is stored on the opening alert only and printed for failed runs', async t => {
+  const f = fixture(t), local = async () => 'network';
+  assert.equal((await f.run(bad, { local })).local, 'network');
+  await f.run(bad, { local });
+  assert.equal((await f.run(healthy, { local })).local, undefined);
+  assert.deepEqual(f.sends.map(x => [x.type, x.cause]), [['incident_opened', 'network'], ['incident_recovered', undefined]]);
+});
+test('an undelivered alert keeps its cause in state; a broken local probe never blocks the alert', async t => {
+  const f = fixture(t); f.failing(true);
+  await f.run(bad, { local: async () => 'app_down' }); await f.run(bad, { local: async () => 'app_down' });
+  assert.equal(JSON.parse(fs.readFileSync(path.join(f.dir, 'state.json'))).queue[0].cause, 'app_down');
+  const g = fixture(t), local = async () => { throw Error('PRIVATE_SENTINEL') };
+  await g.run(bad, { local }); const r = await g.run(bad, { local });
+  assert.equal(r.outcome, 'INCIDENT'); assert.equal(r.local, undefined); assert.equal(g.sends.length, 1); assert.equal(g.sends[0].cause, undefined);
+  const h = fixture(t); await h.run(bad, { local: async () => 'PRIVATE_SENTINEL' }); await h.run(bad, { local: async () => 'PRIVATE_SENTINEL' });
+  assert.equal(h.sends[0].cause, undefined);
+});
+test('state rejects an unknown cause and a cause on a recovery', async t => {
+  for (const [type, phase, failures, cause] of [['incident_opened', 'INCIDENT', 2, 'other'], ['incident_recovered', 'OK', 0, 'network']]) {
+    const f = fixture(t);
+    fs.writeFileSync(path.join(f.dir, 'state.json'), JSON.stringify({ version: 2, phase, failures, lastUTC: 100000, queue: [{ id: 'a'.repeat(32), type, atUTC: 100000, attempts: 0, cause }] }) + '\n', { mode: 0o600 });
+    assert.equal((await f.run()).outcome, 'BLOCKED');
+  }
+});
+for (const [name, statuses, failure, expected] of [
+  ['app is down', { '/health/live': 500 }, { endpoint: 'products', reason: 'timeout' }, 'app_down'],
+  ['database not ready', { '/health/ready': 503 }, { endpoint: 'products', reason: 'timeout' }, 'not_ready'],
+  ['failed request also fails locally', { '/api/products?limit=1': 503 }, { endpoint: 'products', reason: 'timeout' }, 'endpoint_failed'],
+  ['only the outside path times out', {}, { endpoint: 'dashboard', reason: 'timeout' }, 'network'],
+  ['outside transport error', {}, { endpoint: 'live', reason: 'transport' }, 'network'],
+  ['outside error answer', {}, { endpoint: 'ready', reason: 'http_status' }, 'bad_answer'],
+]) test('local probe over loopback: ' + name, async t => {
+  const server = http.createServer((req, res) => { res.statusCode = statuses[req.url] ?? 200; res.end('{}'); });
+  server.listen(0, '127.0.0.1'); await once(server, 'listening'); t.after(() => server.close());
+  assert.equal(await probeLocal(failure, { port: server.address().port }), expected);
+});
+test('local probe: nothing listening or no answer in time is app_down', async t => {
+  const server = http.createServer(() => {});
+  server.listen(0, '127.0.0.1'); await once(server, 'listening'); const { port } = server.address();
+  t.after(() => { server.closeAllConnections(); if (server.listening) server.close(); });
+  assert.equal(await probeLocal({ endpoint: 'live', reason: 'timeout' }, { port, timeoutMs: 100 }), 'app_down');
+  server.closeAllConnections(); await new Promise(r => server.close(r));
+  assert.equal(await probeLocal({ endpoint: 'live', reason: 'timeout' }, { port, timeoutMs: 100 }), 'app_down');
 });
