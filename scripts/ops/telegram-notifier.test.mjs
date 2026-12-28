@@ -66,6 +66,12 @@ const iso='UTC 1970-01-01T00:01:40Z · событие #aaaa';
 test('ALERT text with tag, seconds precision',()=>assert.equal(formatEventText(event),'ALERT — Aktau Market Go API\nСервис недоступен\n'+iso));
 test('retry is marked on the first line',()=>assert.equal(formatEventText({...event,attempts:3}).split('\n')[0],'ALERT — Aktau Market Go API (повтор, попытка 3)'));
 test('RECOVERED text',()=>assert.equal(formatEventText({...event,type:'incident_recovered'}),'RECOVERED — Aktau Market Go API\nРабота восстановлена\n'+iso));
+test('ALERT names the cause between the headline and the time; unknown cause is not printed',()=>{
+  const lines=formatEventText({...event,cause:'network'}).split('\n');
+  assert.equal(lines.length,4);assert.match(lines[2],/похоже на сбой связи/);assert.equal(lines[3],iso);
+  for(const cause of ['app_down','not_ready','endpoint_failed','bad_answer'])assert.equal(formatEventText({...event,cause}).split('\n').length,4);
+  assert.equal(formatEventText({...event,cause:'toString'}).split('\n').length,3);
+});
 test('sender rejects empty and 4097-char text without a request',async()=>{
   const send=createTelegramSender(config,{request:()=>assert.fail('network')});
   for(const t of ['','x'.repeat(4097),undefined,5])assert.equal(await send(t),false);

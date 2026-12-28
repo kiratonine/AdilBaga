@@ -71,6 +71,28 @@ redirects/retry or response-body logging. No Voice, HMAC, Redis, DB, publication
 other endpoints. No loop is hidden in imports/default mode; the cadence comes from
 the systemd timer.
 
+## Local check: app failure or a failure on the way to it
+
+When the public verifier fails, the same run also asks the container on
+`127.0.0.1:8080`: `/health/live`, `/health/ready` and, if a catalog request
+failed, that request (at most 3 GETs, 4 s each). The journal line gets
+`"local"`, and the ALERT gets one extra line, taken from the run that opened the
+incident:
+
+| `local` | Meaning |
+| --- | --- |
+| `app_down` | the container does not answer |
+| `not_ready` | it runs, but the database is unavailable to it |
+| `endpoint_failed` | it is ready, but the failed request fails on the host too |
+| `network` | the host answers; outside the request timed out or did not connect |
+| `bad_answer` | the host answers; outside an error answer came back |
+
+A queued opening alert may carry `cause` (one of these values). **Older monitor
+and report code rejects a state whose queue has it.** A report unit left on an
+older release shows the monitor state as unreadable while such an alert is
+undelivered, so release the report together with this change. Roll back only
+when `"queued":0`.
+
 ## State and alert queue policy
 
 State is `state.json` v2:

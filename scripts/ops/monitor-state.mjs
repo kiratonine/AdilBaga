@@ -6,6 +6,8 @@ import { randomBytes } from 'node:crypto';
 const exact = (v, keys) => v && typeof v === 'object' && !Array.isArray(v)
   && Object.keys(v).sort().join() === [...keys].sort().join();
 const time = v => Number.isSafeInteger(v) && v >= 0 && v < 8640000000000000;
+// What the on-host check saw when an incident opened; optional, so a queue without it stays readable by older releases.
+export const CAUSES = Object.freeze(['app_down','not_ready','endpoint_failed','network','bad_answer']);
 function validateV1(s) {
   if (!exact(s, ['version','phase','failures','lastUTC','pending']) || s.version !== 1
     || !['OK','DEGRADED','INCIDENT'].includes(s.phase) || s.failures !== { OK: 0, DEGRADED: 1, INCIDENT: 2 }[s.phase]
@@ -27,7 +29,8 @@ export function validateState(s) {
     || !(s.lastUTC === null || time(s.lastUTC)) || (s.lastUTC === null && s.phase !== 'OK')
     || !Array.isArray(s.queue) || s.queue.length > 10 || (s.lastUTC === null && s.queue.length > 0)) throw Error('state_invalid');
   s.queue.forEach((q, i) => {
-    if (!exact(q, ['id','type','atUTC','attempts']) || !/^[a-f0-9]{32}$/.test(q.id) || !types.includes(q.type)
+    const caused = q?.type === 'incident_opened' && CAUSES.includes(q.cause);
+    if (!exact(q, ['id','type','atUTC','attempts', ...(caused ? ['cause'] : [])]) || !/^[a-f0-9]{32}$/.test(q.id) || !types.includes(q.type)
       || !time(q.atUTC) || q.atUTC > s.lastUTC || !Number.isInteger(q.attempts) || q.attempts < 0 || q.attempts > 1000000
       || (i > 0 && (q.type === s.queue[i - 1].type || q.atUTC < s.queue[i - 1].atUTC))) throw Error('state_invalid');
   });

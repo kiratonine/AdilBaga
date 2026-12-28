@@ -22,10 +22,18 @@ export function parseTelegramEntries(lines) {
 const validEvent = event => event && ['incident_opened','incident_recovered'].includes(event.type) && typeof event.id === 'string'
   && /^[a-f0-9]{32}$/.test(event.id) && Number.isSafeInteger(event.atUTC) && event.atUTC >= 0 && event.atUTC < 8640000000000000
   && Number.isInteger(event.attempts) && event.attempts >= 1;
+const CAUSE_TEXT = new Map([
+  ['app_down', 'Приложение на сервере тоже не отвечает'],
+  ['not_ready', 'Приложение запущено, но не готово: нет базы данных или связи с ней'],
+  ['endpoint_failed', 'Приложение запущено, но этот запрос не работает и на самом сервере'],
+  ['network', 'На сервере приложение отвечает, снаружи ответа не дождались: похоже на сбой связи'],
+  ['bad_answer', 'На сервере приложение отвечает, снаружи пришла ошибка: проверить туннель и Cloudflare'],
+]);
 export function formatEventText(event) {
   const retry = event.attempts > 1 ? ` (повтор, попытка ${event.attempts})` : '';
   const iso = new Date(event.atUTC).toISOString().replace(/\.\d{3}Z$/, 'Z');
-  return (event.type === 'incident_opened' ? 'ALERT — Aktau Market Go API' + retry + '\nСервис недоступен'
+  const cause = CAUSE_TEXT.has(event.cause) ? '\n' + CAUSE_TEXT.get(event.cause) : '';
+  return (event.type === 'incident_opened' ? 'ALERT — Aktau Market Go API' + retry + '\nСервис недоступен' + cause
     : 'RECOVERED — Aktau Market Go API' + retry + '\nРабота восстановлена') + '\nUTC ' + iso + ' · событие #' + event.id.slice(0, 4);
 }
 export function createTelegramSender(config, { request = https.request, timeoutMs = 10000 } = {}) {

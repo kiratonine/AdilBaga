@@ -1,9 +1,11 @@
 // Explicit one-shot operator tool; default path has no state or network I/O.
+import http from 'node:http';
 import https from 'node:https';
 import { randomBytes } from 'node:crypto';
 import { pathToFileURL } from 'node:url';
 import { createVerifier } from './verify-go-production.mjs';
-import { openState } from './monitor-state.mjs';
+import { targetPaths } from './verify-go-production.mjs';
+import { CAUSES, openState } from './monitor-state.mjs';
 import { createTelegramNotifier } from './telegram-notifier.mjs';
 
 export function createNotifier(config, { request = https.request, timeoutMs = 10000 } = {}) {
@@ -57,7 +59,27 @@ export function describeFailure(v, threw = false) {
     statusClass: /^(?:[1-5]xx|none)$/.test(row.statusClass) ? row.statusClass : 'unknown',
     latencyMs: Number.isFinite(row.latencyMs) && row.latencyMs >= 0 ? Math.round(row.latencyMs) : null };
 }
-export async function runMonitor({ directory, check = () => createVerifier()(), notify, now = Date.now, storeFactory = openState, signal } = {}) {
+// Same GETs as the public verifier, but straight to the container: tells an app failure from a failure on the way to it.
+function localOk(port, path, timeoutMs) {
+  return new Promise(resolve => {
+    let req, done = false;
+    const finish = ok => { if (done) return; done = true; clearTimeout(timer); req?.destroy(); resolve(ok); };
+    const timer = setTimeout(() => finish(false), timeoutMs);
+    try {
+      req = http.get({ host: '127.0.0.1', port, path, agent: false }, res => { res.on('error', () => finish(false)); finish(res.statusCode === 200); });
+      req.on('error', () => finish(false));
+    } catch { finish(false); }
+  });
+}
+// At most 3 requests of 4 s each, inside the unit's 90 s budget next to the 50 s verifier and 2 sends.
+export async function probeLocal(failure, { port = 8080, timeoutMs = 4000 } = {}) {
+  if (!await localOk(port, targetPaths.live, timeoutMs)) return 'app_down';
+  if (!await localOk(port, targetPaths.ready, timeoutMs)) return 'not_ready';
+  const path = ['categories','products','dashboard'].includes(failure?.endpoint) ? targetPaths[failure.endpoint] : undefined;
+  if (path && !await localOk(port, path, timeoutMs)) return 'endpoint_failed';
+  return ['timeout','transport','global_deadline'].includes(failure?.reason) ? 'network' : 'bad_answer';
+}
+export async function runMonitor({ directory, check = () => createVerifier()(), local, notify, now = Date.now, storeFactory = openState, signal } = {}) {
   let store, answer = result('BLOCKED', 'state_unavailable');
   try {
     if (typeof notify !== 'function') return result('BLOCKED', 'delivery_not_configured');
@@ -69,6 +91,10 @@ export async function runMonitor({ directory, check = () => createVerifier()(), 
       let ok = false, failure = null;
       try { const v = await check(); ok = healthy(v); if (!ok) failure = describeFailure(v); }
       catch { failure = describeFailure(null, true); /* inaccessible/partial data is unsuccessful, never healthy */ }
+      let cause;
+      if (!ok && local && !signal?.aborted) {
+        try { const seen = await local(failure); if (CAUSES.includes(seen)) cause = seen; } catch { /* the alert goes out without a cause */ }
+      }
       if (signal?.aborted) answer = result('BLOCKED', 'cancelled');
       else {
         const previous = s.phase; s.lastUTC = time;
@@ -76,7 +102,8 @@ export async function runMonitor({ directory, check = () => createVerifier()(), 
         s.phase = ok ? 'OK' : s.failures === 1 ? 'DEGRADED' : 'INCIDENT';
         const type = previous !== 'INCIDENT' && s.phase === 'INCIDENT' ? 'incident_opened'
           : previous === 'INCIDENT' && ok ? 'incident_recovered' : null;
-        if (type) s.queue.push({ id: randomBytes(16).toString('hex'), type, atUTC: time, attempts: 0 });
+        if (type) s.queue.push({ id: randomBytes(16).toString('hex'), type, atUTC: time, attempts: 0,
+          ...(type === 'incident_opened' && cause ? { cause } : {}) });
         s.queue = trimQueue(s.queue); store.save(s);
         for (let sent = 0; sent < 2 && s.queue.length > 0 && !signal?.aborted; sent++) {
           const head = s.queue[0];
@@ -87,7 +114,7 @@ export async function runMonitor({ directory, check = () => createVerifier()(), 
           s.queue.shift(); store.save(s);
         }
         answer = { ...result(type === 'incident_recovered' ? 'RECOVERED' : s.phase, ok ? 'probe_complete' : 'probe_unavailable'),
-          ...(ok ? {} : { failure }), queued: s.queue.length };
+          ...(ok ? {} : { failure }), ...(cause ? { local: cause } : {}), queued: s.queue.length };
       }
     }
   } catch { answer = result('BLOCKED', 'state_unavailable'); }
@@ -106,7 +133,7 @@ export async function main(args, env = process.env, write = s => process.stdout.
     else throw Error('delivery_not_configured');
   }
   catch { write(JSON.stringify(result('BLOCKED', 'delivery_not_configured'))); return 2; }
-  const value = await runMonitor({ directory: env.AKTAU_MONITOR_STATE_DIR, notify, check: inject.check, now: inject.now });
+  const value = await runMonitor({ directory: env.AKTAU_MONITOR_STATE_DIR, notify, check: inject.check, local: inject.local ?? probeLocal, now: inject.now });
   write(JSON.stringify(value)); return ['OK','RECOVERED'].includes(value.outcome) ? 0 : value.outcome === 'BLOCKED' ? 2 : 1;
 }
 if (process.argv[1] && import.meta.url === pathToFileURL(process.argv[1]).href) process.exitCode = await main(process.argv.slice(2));
